@@ -1,0 +1,7 @@
+M5Chain protocol reference: https://github.com/m5stack/M5Chain
+The official Arduino/C++ library is maintained by M5Stack and distributed
+under the MIT license. This project is an independent Python bridge and
+does not bundle the upstream library or firmware.
+
+M5Stack, Chain and Cardputer are names of their respective owners.
+This community project is not affiliated with or endorsed by M5Stack.

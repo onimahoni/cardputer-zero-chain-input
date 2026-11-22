@@ -1,0 +1,13 @@
+[Unit]
+Description=M5 Chain joystick and keys as arrow, Enter and Escape input
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 %h/.local/lib/chain-input/chain_input.py --run
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+UMask=0077
+
+[Install]
+WantedBy=default.target
