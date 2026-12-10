@@ -1,12 +1,12 @@
 # Cardputer Zero Chain Input
 
-Use an **M5Stack Chain Joystick and two Chain Keys** as arrow keys, Enter and Escape on a Linux-based **Cardputer Zero (CPZ)**.
+Use an **M5Stack Chain Joystick** as arrow keys and assign **two Chain Keys** to keys of your choice on a Linux-based **Cardputer Zero (CPZ)**.
 
 A small Python script reads the modules through the Grove UART port and sends Linux keyboard events to the built-in keyboard's evdev device. It runs in the background as a systemd user service. Tested with Zero-SL and APPLaunch on a Cardputer Zero; this is a community project, not an official M5Stack driver.
 
 **This does not work out of the box:** the Python service, UART setup and device permissions are required. No pip packages are needed.
 
-[Deutsche Anleitung](README.de.md) · [Protocol and implementation](docs/protocol.md) · [3D-print file](CPZ_Chain.stl)
+[Protocol and implementation](docs/protocol.md) · [3D-print file](CPZ_Chain.stl)
 
 ## 3D-print file
 
@@ -22,11 +22,16 @@ cd cardputer-zero-chain-input
 ./install-app.sh
 ```
 
-In **Chain Input**, select **Grove-Port einschalten** to switch Grove to UART and turn on 5 V, then **Chain-Module suchen** to scan the attached devices. Open the **Enter-Taste** and **Esc-Taste** rows and use Left and Right to select the Chain Key IDs. Select **Speichern und installieren** to save the assignment and start the bridge. IDs are physical positions starting at the CPZ. Changing one assignment to an occupied ID swaps the two roles.
+1. Select **Enable Grove UART** to switch Grove to UART and turn on 5 V.
+2. Select **Scan for Chain modules**.
+3. Highlight **Chain Key A** or **Chain Key B**. Use Left and Right to select the physical Chain Key. Press Enter, then press the key to assign on the CPZ keyboard.
+4. Select **Save and install** to save the mappings and start the bridge.
+
+The joystick is detected automatically and sends Up, Down, Left, and Right. Each Chain Key can send one key at a time. Enter and Esc are the defaults. Existing Enter and Esc mappings are carried over when updating. IDs follow the physical order starting at the CPZ. Selecting an ID already in use swaps the two physical buttons.
 
 The app's Grove button uses the CPZ board controls exposed by compatible Linux images. On those images the app enables Grove UART and power again when the bridge starts after reboot. Turn off `grove_auto` in the configuration if you want to manage Grove yourself. The built-in keyboard can always be used to configure the app.
 
-The installer supports an offline package with `./install-app.sh /path/to/cpz-chain-input_1.0.0_arm64.deb`. [GitHub releases](https://github.com/onimahoni/cardputer-zero-chain-input/releases)
+The installer supports an offline package with `./install-app.sh /path/to/cpz-chain-input_1.1.0_arm64.deb`. [GitHub releases](https://github.com/onimahoni/cardputer-zero-chain-input/releases)
 
 ## Hardware and wiring
 
@@ -97,14 +102,16 @@ Edit `~/.config/chain-input.json`:
 {
   "port": "/dev/serial0",
   "keyboard": "/dev/input/by-path/platform-3f804000.i2c-event",
-  "enter_id": 1,
-  "esc_id": 2,
+  "buttons": [
+    {"id": 1, "key": 28},
+    {"id": 2, "key": 1}
+  ],
   "invert_x": true,
   "invert_y": false
 }
 ```
 
-IDs are positions in the chain, starting at 1. Swap `enter_id` and `esc_id` to swap buttons. Toggle `invert_x` for left/right and `invert_y` for up/down. The example reflects the tested physical orientation; yours may need different inversion settings. The joystick ID is detected automatically. The joystick's own push button is currently unused.
+IDs are positions in the chain, starting at 1. The `key` fields are Linux input key codes. This example uses Enter (28) and Esc (1). Toggle `invert_x` for left/right and `invert_y` for up/down to match the physical orientation. The joystick's own push button is currently unused.
 
 Apply changes:
 
@@ -128,7 +135,7 @@ To check communication, stop the service with `systemctl --user stop chain-input
 ## Troubleshooting
 
 - **No response / only a brief movement:** stop the service, run `--probe`, check connection direction, Grove mode, power and serial-console conflicts. Try one Chain Key alone, then add the joystick and second Key. Do not assume lit LEDs mean data is working.
-- **Invalid button IDs:** run a probe and set IDs belonging to Chain Keys, not the joystick.
+- **Invalid button IDs:** run a probe and select two distinct IDs belonging to Chain Keys.
 - **Wrong directions:** toggle the appropriate inversion setting and restart.
 - **Permission denied:** check group membership and actual device permissions. Log in again after changing groups.
 - **UART busy:** stop the service before probing; close other serial applications.
@@ -149,7 +156,7 @@ The configuration is retained; remove `~/.config/chain-input.json` separately if
 ## Tests
 
 ```sh
-python3 -m unittest -v test_chain_input.py
+python3 -m unittest -v
 ```
 
 Unit tests cover protocol parsing, checksum rejection, joystick dead zone and key release behavior. They do not require connected modules and do not replace testing UART and input on hardware. The original device tests verified all four directions and both button mappings; reliability depends on wiring, the OS image and permissions.

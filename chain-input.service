@@ -1,5 +1,5 @@
 [Unit]
-Description=M5 Chain joystick and keys as arrow, Enter and Escape input
+Description=M5 Chain joystick and button keyboard input
 
 [Service]
 Type=simple

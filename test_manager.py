@@ -27,18 +27,20 @@ class ManagerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'chain-input.json'
             path.write_text(json.dumps(before))
-            with patch.object(manage, 'CONFIG', path), patch.object(manage, 'scan', return_value=layout):
+            with patch.object(manage, 'CONFIG', path), patch.object(manage, 'scan', return_value=layout), \
+                    patch.object(manage, 'validate_keyboard_keys') as validate:
                 with patch.object(manage.subprocess, 'run', side_effect=[
                     subprocess.CompletedProcess([], 0),
                     subprocess.CompletedProcess([], 1, stderr='failed'),
                 ]):
                     with self.assertRaisesRegex(RuntimeError, 'failed'):
-                        manage.apply(2, 1, before.copy())
+                        manage.apply(2, 30, 1, 57, before.copy())
                     self.assertEqual(json.loads(path.read_text()), before)
                 with patch.object(manage.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)):
-                    manage.apply(2, 1, before.copy())
+                    manage.apply(2, 30, 1, 57, before.copy())
                     saved = json.loads(path.read_text())
-                    self.assertEqual((saved['enter_id'], saved['esc_id']), (2, 1))
+                    self.assertEqual(saved['buttons'], [{'id': 2, 'key': 30}, {'id': 1, 'key': 57}])
+                    self.assertEqual(validate.call_args.args[1], [30, 57])
                     self.assertTrue(saved['invert_y'])
 
     def test_grove_uses_kernel_brightness_range(self):

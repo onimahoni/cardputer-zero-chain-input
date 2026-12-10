@@ -134,6 +134,44 @@ def probe(chain):
     print(json.dumps(result),flush=True)
 
 KEYS={'UP':103,'DOWN':108,'LEFT':105,'RIGHT':106,'ENTER':28,'ESC':1}
+
+
+def button_bindings(config, detected):
+    """Read the current mappings, including legacy Enter/Esc configurations."""
+    if 'buttons' in config:
+        bindings = config['buttons']
+        if not isinstance(bindings, list) or len(bindings) != 2 or any(
+            not isinstance(binding, dict)
+            or type(binding.get('id')) is not int or not 1 <= binding['id'] <= 64
+            or type(binding.get('key')) is not int or not 1 <= binding['key'] <= 767
+            for binding in bindings
+        ):
+            raise ValueError('buttons must contain two valid Chain IDs and Linux key codes.')
+        return [(binding['id'], binding['key']) for binding in bindings]
+    defaults = detected[:2] if len(detected) >= 2 else [1, 2]
+    return [
+        (config.get('enter_id', defaults[0]), KEYS['ENTER']),
+        (config.get('esc_id', defaults[1]), KEYS['ESC']),
+    ]
+
+
+def validate_button_bindings(bindings, detected):
+    ids = {ident for ident, _ in bindings}
+    if len(ids) != 2 or not ids.issubset(detected):
+        raise ValueError('Select two distinct Chain Key IDs.')
+
+
+def validate_keyboard_keys(path, codes):
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
+    try:
+        # EVIOCGBIT(EV_KEY, 96) reads the Linux key capability bitmap.
+        capabilities = int.from_bytes(fcntl.ioctl(fd, 0x80604521, bytes(96)), 'little')
+    finally:
+        os.close(fd)
+    if any(not capabilities & (1 << code) for code in codes):
+        raise ValueError('The CPZ keyboard driver does not support this key.')
+
+
 def direction(x,y,current=None,threshold=45,release=25):
     magnitude=max(abs(x),abs(y))
     if magnitude<release:return None
@@ -146,14 +184,14 @@ class Keyboard:
         self.fd=os.open(path,os.O_WRONLY|os.O_NONBLOCK|os.O_CLOEXEC);self.held=set();self.since={};self.repeat={}
         capabilities=fcntl.ioctl(self.fd,0x80084520,bytes(8))
         self.kernel_repeat=bool(int.from_bytes(capabilities,'little')&(1<<20))
-    def emit(self,name,value):
-        os.write(self.fd,struct.pack('llHHi',0,0,1,KEYS[name],value)+struct.pack('llHHi',0,0,0,0,0))
+    def emit(self,code,value):
+        os.write(self.fd,struct.pack('llHHi',0,0,1,code,value)+struct.pack('llHHi',0,0,0,0,0))
     def update(self,wanted):
         now=time.monotonic()
         for name in self.held-wanted:self.emit(name,0);self.since.pop(name,None);self.repeat.pop(name,None)
         for name in wanted-self.held:
             self.emit(name,1);self.since[name]=now;self.repeat[name]=now+.45
-            logging.info('key %s',name)
+            logging.info('key code %d',name)
         if not self.kernel_repeat:
             for name in wanted&self.held:
                 if now>=self.repeat[name]:self.emit(name,2);self.repeat[name]=now+.14
@@ -178,17 +216,18 @@ def run(chain,config):
                     sticks=[ident for ident,kind in devices if kind==4]
                     buttons=[ident for ident,kind in devices if kind==3]
                     if len(sticks)!=1 or len(buttons)<2:raise ValueError('Need one Chain Joystick and two Chain Keys')
-                    layout=(sticks[0],config.get('enter_id',buttons[0]),config.get('esc_id',buttons[1]))
-                    if layout[1]==layout[2] or any(i not in buttons for i in layout[1:]):raise ValueError('Invalid button IDs')
-                    logging.info('Joystick=%d Enter=%d Esc=%d',*layout)
+                    bindings = button_bindings(config, buttons)
+                    validate_button_bindings(bindings, buttons)
+                    layout = (sticks[0], bindings)
+                    logging.info('Joystick=%d, Chain key bindings (ID, key code): %s', *layout)
                 if time.monotonic()>=next_heartbeat:
                     chain.request(255,253,timeout=.3);next_heartbeat=time.monotonic()+1
                 x,y=struct.unpack('bb',chain.request(layout[0],0x35))
                 if config.get('invert_x',False):x=-x
                 if config.get('invert_y',False):y=-y
                 current=direction(x,y,current)
-                wanted={current} if current else set()
-                for ident,key in [(layout[1],'ENTER'),(layout[2],'ESC')]:
+                wanted={KEYS[current]} if current else set()
+                for ident,key in layout[1]:
                     value=chain.request(ident,0xe1)
                     if len(value)!=1 or value[0] not in (0,1):raise ValueError('Invalid button data')
                     if value[0]:wanted.add(key)

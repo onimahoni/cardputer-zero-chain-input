@@ -3,7 +3,7 @@ set -eu
 base=/usr/share/APPLaunch/lib/chain-input
 if [ "$(id -u)" -eq 0 ]; then
     if [ ! -r /etc/chain-input/launcher-user ]; then
-        printf '%s\n' 'Bitte das Paket mit install-app.sh einrichten.' >&2
+        printf '%s\n' 'Set up the package with install-app.sh first.' >&2
         exit 1
     fi
     read -r account </etc/chain-input/launcher-user

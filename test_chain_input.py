@@ -1,5 +1,5 @@
 import struct,unittest
-from chain_input import Parser,packet,direction,Keyboard
+from chain_input import Parser,packet,direction,Keyboard,button_bindings,validate_button_bindings
 class Tests(unittest.TestCase):
  def test_packets_and_noise(self):
   parser=Parser();raw=bytes.fromhex('aa550400fffe030055aa')
@@ -15,6 +15,11 @@ class Tests(unittest.TestCase):
  def test_keyboard_releases_and_does_not_repeat_press(self):
   keyboard=Keyboard.__new__(Keyboard);keyboard.held=set();keyboard.since={};keyboard.repeat={};keyboard.kernel_repeat=True
   events=[];keyboard.emit=lambda key,state:events.append((key,state))
-  keyboard.update({'RIGHT'});keyboard.update({'RIGHT'});keyboard.update({'ENTER'});keyboard.update(set())
-  self.assertEqual(events,[('RIGHT',1),('RIGHT',0),('ENTER',1),('ENTER',0)])
+  keyboard.update({106});keyboard.update({106});keyboard.update({30});keyboard.update(set())
+  self.assertEqual(events,[(106,1),(106,0),(30,1),(30,0)])
+ def test_existing_config_and_custom_keys(self):
+  self.assertEqual(button_bindings({'enter_id':4,'esc_id':3},[3,4]),[(4,28),(3,1)])
+  custom={'buttons':[{'id':3,'key':30},{'id':4,'key':57}]}
+  self.assertEqual(button_bindings(custom,[3,4]),[(3,30),(4,57)])
+  with self.assertRaises(ValueError):validate_button_bindings([(3,30),(3,57)],[3,4])
 if __name__=='__main__':unittest.main()

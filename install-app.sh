@@ -17,9 +17,11 @@ trap 'rm -rf -- "$temporary"' EXIT
 trap 'exit 1' HUP INT TERM
 package=${1:-"$temporary/cpz-chain-input_arm64.deb"}
 if [ "$#" -eq 0 ]; then
+    chmod 755 "$temporary"
     curl --fail --location --show-error --silent \
-        https://github.com/onimahoni/cardputer-zero-chain-input/releases/download/v1.0.0/cpz-chain-input_1.0.0_arm64.deb \
+        https://github.com/onimahoni/cardputer-zero-chain-input/releases/download/v1.1.0/cpz-chain-input_1.1.0_arm64.deb \
         --output "$package"
+    chmod 644 "$package"
 fi
 package=$(realpath -- "$package")
 sudo apt-get -o DPkg::Lock::Timeout=60 install -y "$package"
