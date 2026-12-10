@@ -42,7 +42,12 @@ The installer supports an offline package with `./install-app.sh /path/to/cpz-ch
 | 1 | [Chain Joystick](https://docs.m5stack.com/en/chain/Chain_Joystick) | U205 |
 | 2 | [Chain Key](https://docs.m5stack.com/en/chain/Chain_Key) | U206 |
 
-Use the UART modules from the M5Stack Chain series. The setup also needs a Cardputer Zero running Linux with Python 3 and systemd, Chain Bridge connectors between the modules, and a compatible Grove-to-Chain UART cable.
+Use the UART modules from the M5Stack Chain series and a Cardputer Zero running Linux with Python 3 and systemd.
+
+### Cable and connectors
+
+- 1 × straight-through 4-pin Grove cable (HY2.0-4P) from the Cardputer Zero's Grove port to the first Chain Key's `IN` port. [M5Stack Grove Cable](https://docs.m5stack.com/en/accessory/cable/Grove_Cable)
+- 2 × Chain Bridge connectors (A155) between the three modules. Each module includes one. [M5Stack Chain Bridge](https://docs.m5stack.com/en/accessory/converter/Chain_Bridge)
 
 Tested order, starting at the CPZ:
 
