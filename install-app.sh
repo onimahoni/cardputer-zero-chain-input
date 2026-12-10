@@ -22,7 +22,7 @@ if [ "$#" -eq 0 ]; then
         --output "$package"
 fi
 package=$(realpath -- "$package")
-sudo dpkg -i "$package"
+sudo apt-get -o DPkg::Lock::Timeout=60 install -y "$package"
 
 account=$(id -un)
 printf '%s\n' "$account" >"$temporary/launcher-user"
