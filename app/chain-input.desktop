@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Chain Input
+Exec=bin/cpz-chain-input
+Icon=share/images/cpz-chain-input.png
+Terminal=false
+Type=Application

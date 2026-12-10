@@ -6,7 +6,27 @@ A small Python script reads the modules through the Grove UART port and sends Li
 
 **This does not work out of the box:** the Python service, UART setup and device permissions are required. No pip packages are needed.
 
-[Deutsche Anleitung](README.de.md) · [Protocol and implementation](docs/protocol.md)
+[Deutsche Anleitung](README.de.md) · [Protocol and implementation](docs/protocol.md) · [3D-print file](CPZ_Chain.stl)
+
+## 3D-print file
+
+Download [CPZ_Chain.stl](CPZ_Chain.stl) from GitHub and open it in your slicer.
+
+## Set up from APPLaunch
+
+On the CPZ, run these commands as your normal user. The installer downloads the arm64 Debian package, registers **Chain Input** in APPLaunch and sets up the account that will run its user service.
+
+```sh
+git clone https://github.com/onimahoni/cardputer-zero-chain-input.git
+cd cardputer-zero-chain-input
+./install-app.sh
+```
+
+In **Chain Input**, select **Grove-Port einschalten** to switch Grove to UART and turn on 5 V, then **Chain-Module suchen** to scan the attached devices. Open the **Enter-Taste** and **Esc-Taste** rows and use Left and Right to select the Chain Key IDs. Select **Speichern und installieren** to save the assignment and start the bridge. IDs are physical positions starting at the CPZ. Changing one assignment to an occupied ID swaps the two roles.
+
+The app's Grove button uses the CPZ board controls exposed by compatible Linux images. On those images the app enables Grove UART and power again when the bridge starts after reboot. Turn off `grove_auto` in the configuration if you want to manage Grove yourself. The built-in keyboard can always be used to configure the app.
+
+The installer supports an offline package with `./install-app.sh /path/to/cpz-chain-input_1.0.0_arm64.deb`. [GitHub releases](https://github.com/onimahoni/cardputer-zero-chain-input/releases)
 
 ## Hardware and wiring
 
@@ -22,7 +42,7 @@ CPZ Grove → Chain Key (ID 1, Enter) → Chain Key (ID 2, Esc) → Joystick (ID
 
 Follow the module/Chain Bridge direction markings and manufacturer wiring instructions. LEDs lighting up only confirm power, not successful communication. Switch off power before rewiring. After changing module order, probe again and update the button IDs.
 
-On the tested CPZ, Grove uses GPIO14/TX and GPIO15/RX. The Grove selector must be in UART mode (GPIO4 low) with Grove 5 V enabled. `/dev/serial0` mapped to `/dev/ttyS0`. The service does not change the GPIO multiplexer, power, boot configuration or serial-console configuration.
+On the tested CPZ, Grove uses GPIO14/TX and GPIO15/RX. The Grove selector must be in UART mode (GPIO4 low) with Grove 5 V enabled. `/dev/serial0` mapped to `/dev/ttyS0`. Use the app to enable the port or set the mode and power through your Linux image's board settings.
 
 ## Prerequisites
 
@@ -46,35 +66,28 @@ UART must be enabled and not used by a serial console or another application. On
 
 ```sh
 cat /sys/class/leds/grove_fun/brightness       # tested UART mode: 0
-cat /sys/class/leds/grove_5v_out/brightness    # tested power enabled: 255
+cat /sys/class/leds/grove_5v_out/brightness    # nonzero: power enabled
 ```
 
 These sysfs names are image-specific. Use the board documentation if they are absent.
 
-## Download and test the connection
+## Install only the command-line bridge
 
 ```sh
 git clone https://github.com/onimahoni/cardputer-zero-chain-input.git
 cd cardputer-zero-chain-input
-python3 chain_input.py --probe
+./install.sh --boot
 ```
 
-Stop any existing bridge first (`systemctl --user stop chain-input.service`). Only one process can use the UART at a time. A successful probe lists three modules: Key type `3`, Key type `3`, Joystick type `4`, with IDs `1`, `2`, `3`. Probe reads status only; it does not generate keyboard events.
+Run the installer as your normal user. With `--boot`, it enables startup before login and may ask for your sudo password for that setting. Use `./install.sh` to enable the service for your user session, or `./install.sh --check` to check paths, permissions and the systemd session without installing. Rerunning the installer updates the service and preserves your configuration.
 
-## Install
-
-```sh
-./install.sh
-sudo loginctl enable-linger "$USER"
-```
-
-Run the installer **without sudo**. The separate linger command allows the user service to start at boot without an interactive login. The installer preserves an existing configuration and restarts the service. It checks basic device access, but an active service alone does not prove the chain is responding.
+The installer uses `/dev/serial0` and the standard CPZ keyboard device by default. If the keyboard symlink is missing, it looks for a uniquely identified TCA8418 keyboard. If your Linux image uses different device paths, create `~/.config/chain-input.json` from the configuration example below before installing and set `port` and `keyboard`.
 
 Installed files:
 
 - `~/.local/lib/chain-input/chain_input.py`
 - `~/.config/chain-input.json`
-- `~/.config/systemd/user/chain-input.service`
+- `~/.config/systemd/user/chain-input.service` (or under `$XDG_CONFIG_HOME/systemd/user`)
 
 ## Configure
 
@@ -82,6 +95,7 @@ Edit `~/.config/chain-input.json`:
 
 ```json
 {
+  "port": "/dev/serial0",
   "keyboard": "/dev/input/by-path/platform-3f804000.i2c-event",
   "enter_id": 1,
   "esc_id": 2,
@@ -109,6 +123,8 @@ systemctl --user start chain-input.service
 
 Test all four directions and both buttons in the target app. Logs show mappings and key presses. The bridge supports one cardinal direction at a time, a center dead zone and held-key repeat. Errors release held keys and trigger rediscovery.
 
+To check communication, stop the service with `systemctl --user stop chain-input.service`, then run `python3 chain_input.py --probe` from the checkout. The default wiring should report two keys (type 3, IDs 1 and 2) and one joystick (type 4, ID 3). Start the service again after the probe.
+
 ## Troubleshooting
 
 - **No response / only a brief movement:** stop the service, run `--probe`, check connection direction, Grove mode, power and serial-console conflicts. Try one Chain Key alone, then add the joystick and second Key. Do not assume lit LEDs mean data is working.
@@ -123,7 +139,7 @@ Test all four directions and both buttons in the target app. Logs show mappings 
 
 ```sh
 systemctl --user disable --now chain-input.service
-rm ~/.config/systemd/user/chain-input.service
+rm "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/chain-input.service"
 systemctl --user daemon-reload
 rm -r ~/.local/lib/chain-input
 ```
@@ -137,6 +153,17 @@ python3 -m unittest -v test_chain_input.py
 ```
 
 Unit tests cover protocol parsing, checksum rejection, joystick dead zone and key release behavior. They do not require connected modules and do not replace testing UART and input on hardware. The original device tests verified all four directions and both button mappings; reliability depends on wiring, the OS image and permissions.
+
+## Build the APPLaunch package
+
+Build on arm64 Linux with CMake, a C/C++ toolchain and LVGL 9.5 source.
+
+```sh
+cmake -S app -B build/app -DCMAKE_BUILD_TYPE=Release -DLVGL_DIR=/path/to/lvgl
+cmake --build build/app -j 3
+build/app/cpz-chain-input --self-test
+LVGL_DIR=/path/to/lvgl ./package-app.sh
+```
 
 ## References
 

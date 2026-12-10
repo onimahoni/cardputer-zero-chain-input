@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+base=/usr/share/APPLaunch/lib/chain-input
+if [ "$(id -u)" -eq 0 ]; then
+    if [ ! -r /etc/chain-input/launcher-user ]; then
+        printf '%s\n' 'Bitte das Paket mit install-app.sh einrichten.' >&2
+        exit 1
+    fi
+    read -r account </etc/chain-input/launcher-user
+    uid=$(id -u -- "$account")
+    exec /usr/sbin/runuser -u "$account" -- /usr/bin/env \
+        XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+        /usr/bin/python3 "$base/manage.py" "$@"
+fi
+exec /usr/bin/python3 "$base/manage.py" "$@"

@@ -1,6 +1,75 @@
 #!/usr/bin/env python3
 """M5Chain UART input bridge. Protocol: https://github.com/m5stack/M5Chain (MIT)."""
 import argparse,fcntl,json,os,select,struct,termios,time,signal,logging
+import grp
+import stat
+from pathlib import Path
+
+DEFAULT_PORT = '/dev/serial0'
+DEFAULT_KEYBOARD = '/dev/input/by-path/platform-3f804000.i2c-event'
+GROVE_MODE = Path('/sys/class/leds/grove_fun/brightness')
+GROVE_POWER = Path('/sys/class/leds/grove_5v_out/brightness')
+
+
+def enable_grove():
+    maximum = GROVE_POWER.with_name('max_brightness').read_text().strip()
+    old_mode = GROVE_MODE.read_text().strip()
+    GROVE_MODE.write_text('0\n')
+    try:
+        GROVE_POWER.write_text(maximum + '\n')
+    except OSError:
+        GROVE_MODE.write_text(old_mode + '\n')
+        raise
+
+
+def keyboard_path(config):
+    configured = config.get('keyboard', DEFAULT_KEYBOARD)
+    if configured != DEFAULT_KEYBOARD or Path(configured).exists():
+        return configured
+    keyboards = []
+    for entry in Path('/sys/class/input').glob('event*'):
+        try:
+            name = (entry / 'device/name').read_text(errors='replace')
+        except FileNotFoundError:
+            continue
+        if 'tca8418' in name.lower():
+            keyboards.append(entry.name)
+    if len(keyboards) == 1:
+        return '/dev/input/' + keyboards[0]
+    return DEFAULT_KEYBOARD
+
+
+def check_devices(port, keyboard):
+    errors = []
+    for label, path, access, group_bits in (
+        ('Grove UART', port, os.R_OK | os.W_OK, stat.S_IRGRP | stat.S_IWGRP),
+        ('CPZ keyboard', keyboard, os.W_OK, stat.S_IWGRP),
+    ):
+        try:
+            device = os.stat(path)
+        except OSError as error:
+            errors.append(f'{label}: {error}. See the README for device path settings.')
+            continue
+        if not stat.S_ISCHR(device.st_mode):
+            errors.append(f'{label}: {path} is not a character device.')
+        elif not os.access(path, access):
+            hint = 'Check the device permissions for your Linux image.'
+            if device.st_mode & group_bits == group_bits and device.st_gid != 0:
+                try:
+                    group = grp.getgrgid(device.st_gid).gr_name
+                except KeyError:
+                    pass
+                else:
+                    hint = f'Add your user to {group} if needed and log out and back in.'
+            errors.append(f'{label}: insufficient access to {path}. {hint}')
+
+    if errors:
+        raise ValueError('\n'.join(errors))
+    print(f'Grove UART: {port}\nCPZ keyboard: {keyboard}')
+    if GROVE_MODE.is_file() and GROVE_MODE.read_text().strip() != '0':
+        logging.warning('Switch the Grove port to UART mode before using the modules.')
+    if GROVE_POWER.is_file() and GROVE_POWER.read_text().strip() == '0':
+        logging.warning('Enable Grove 5 V power before using the modules.')
 
 HEADER=b'\xaa\x55';TAIL=b'\x55\xaa'
 def packet(device,command,data=b''):
@@ -92,9 +161,8 @@ class Keyboard:
     def close(self):
         self.update(set());os.close(self.fd)
 
-def run(chain,args):
-    with open(args.config) as f:config=json.load(f)
-    keyboard=Keyboard(config.get('keyboard','/dev/input/by-path/platform-3f804000.i2c-event'))
+def run(chain,config):
+    keyboard=Keyboard(keyboard_path(config))
     active=True
     def stop(*_):
         nonlocal active
@@ -131,12 +199,38 @@ def run(chain,args):
     finally:keyboard.close()
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--port',default='/dev/serial0');p.add_argument('--probe',action='store_true')
-    p.add_argument('--run',action='store_true');p.add_argument('--config',default=str(os.path.expanduser('~/.config/chain-input.json')))
-    args=p.parse_args();logging.basicConfig(level=logging.INFO,format='%(levelname)s %(message)s')
-    chain=Chain(args.port)
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--port', help='override the UART path from the configuration')
+    parser.add_argument('--config', type=Path, default=Path.home() / '.config/chain-input.json')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--probe', action='store_true')
+    modes.add_argument('--run', action='store_true')
+    modes.add_argument('--check', action='store_true', help='check device paths and permissions')
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format='%(levelname)s %(message)s')
     try:
-        if args.run:run(chain,args)
-        else:probe(chain)
-    finally:chain.close()
+        config = json.loads(args.config.read_text()) if args.config.exists() else {}
+        if not isinstance(config, dict):
+            raise ValueError('The configuration must be a JSON object.')
+        for setting in ('port', 'keyboard'):
+            if setting in config and (
+                not isinstance(config[setting], str) or not Path(config[setting]).is_absolute()
+            ):
+                raise ValueError(f'{setting} must be an absolute device path.')
+        port = args.port or config.get('port', DEFAULT_PORT)
+        if args.check:
+            check_devices(port, keyboard_path(config))
+            return
+        if args.run and config.get('grove_auto', False):
+            enable_grove()
+        chain = Chain(port)
+        try:
+            if args.run:
+                run(chain, config)
+            else:
+                probe(chain)
+        finally:
+            chain.close()
+    except (OSError, ValueError) as error:
+        parser.exit(1, f'{error}\n')
 if __name__=='__main__':main()
