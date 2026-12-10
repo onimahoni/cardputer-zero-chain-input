@@ -98,6 +98,7 @@ public:
             lv_obj_set_style_radius(rows[i], 4, 0);
             captions[i] = label(rows[i], 9, 3, 215, ink, &lv_font_montserrat_12);
             values[i] = label(rows[i], 208, 3, 87, accent, &lv_font_montserrat_12);
+            lv_label_set_text(values[i], "");
             lv_obj_set_style_text_align(values[i], LV_TEXT_ALIGN_RIGHT, 0);
         }
         message = label(screen, 9, 137, 303, muted, &lv_font_montserrat_10);
